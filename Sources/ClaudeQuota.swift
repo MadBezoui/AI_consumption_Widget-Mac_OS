@@ -1,6 +1,6 @@
-// Quota Claude : l'application Claude garde en cache la réponse de sa page « Utilisation ».
-// On ne lit que cette réponse-là (des pourcentages et des dates), aucun cookie ni jeton.
-// Le format n'est pas documenté : en cas de doute, rien n'est affiché.
+// Claude quota: the Claude desktop app caches the response behind its “Usage” page.
+// Only that response is read (percentages and dates), no cookie and no token.
+// The format is undocumented: when in doubt, nothing is shown.
 import Foundation
 
 final class ClaudeQuota {
@@ -45,7 +45,7 @@ final class ClaudeQuota {
 
     private func parse(_ file: String) -> [Quota]? {
         guard let data = FileManager.default.contents(atPath: file), data.count > 24 else { return nil }
-        // Entrée de cache Chromium : en-tête de 24 octets, clé, corps, marque de fin.
+        // Chromium cache entry: 24-byte header, key, body, end marker.
         let keyLength = data.subdata(in: 12..<16).withUnsafeBytes { Int($0.loadUnaligned(as: UInt32.self)) }
         let start = 24 + keyLength
         let endMark = Data([0xd8, 0x41, 0x0d, 0x97, 0x45, 0x6f, 0xfa, 0xf4])
@@ -59,8 +59,8 @@ final class ClaudeQuota {
         guard let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return nil }
         let iso = ISO8601DateFormatter()
         var quotas: [Quota] = []
-        for (key, label) in [("five_hour", "5 heures"), ("seven_day", "Semaine"),
-                             ("seven_day_opus", "Semaine Opus"), ("seven_day_sonnet", "Semaine Sonnet")] {
+        for (key, label) in [("five_hour", "5 hours"), ("seven_day", "Week"),
+                             ("seven_day_opus", "Week Opus"), ("seven_day_sonnet", "Week Sonnet")] {
             guard let w = root[key] as? [String: Any], let used = (w["utilization"] as? NSNumber)?.doubleValue else { continue }
             let text = (w["resets_at"] as? String ?? "").replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
             quotas.append(Quota(id: "claude-" + key, label: label, percent: used,
@@ -79,7 +79,7 @@ final class ClaudeQuota {
         process.standardOutput = stdout
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
-        // La réponse fait quelques kilo-octets : elle tient dans le tampon du tube.
+        // The response is a few kilobytes, so it fits in the pipe buffer.
         try? stdin.fileHandleForWriting.write(contentsOf: input)
         try? stdin.fileHandleForWriting.close()
         let output = stdout.fileHandleForReading.readDataToEndOfFile()

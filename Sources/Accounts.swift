@@ -1,12 +1,12 @@
-// Liaison facultative des comptes, par les outils officiels de chaque fournisseur :
-// `codex app-server` (OpenAI) et `agy usage` (Google Antigravity).
-// Ces outils gèrent eux-mêmes la connexion : Vigie ne lit ni mot de passe ni jeton d'accès.
+// Optional account linking through each vendor's official tools:
+// `codex app-server` (OpenAI) and `agy usage` (Google Antigravity).
+// Those tools handle sign-in themselves: Vigie never reads a password or an access token.
 import AppKit
 
 struct LinkState {
     var linked = false
     var busy = false
-    var message = "Non lié"
+    var message = "Not linked"
     var ok = false
     var quotas: [Quota] = []
     var asOf: Date?
@@ -21,7 +21,7 @@ private func firstExecutable(_ paths: [String]) -> String? {
     paths.first { FileManager.default.isExecutableFile(atPath: $0) }
 }
 
-/// Dialogue JSON ligne par ligne avec `codex app-server`.
+/// Line-delimited JSON exchange with `codex app-server`.
 private final class CodexRPC {
     private let process = Process()
     private let input = Pipe(), output = Pipe()
@@ -33,7 +33,7 @@ private final class CodexRPC {
         guard let bin = firstExecutable(["/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
                                          "/Applications/Codex.app/Contents/Resources/codex",
                                          "/opt/homebrew/bin/codex", "/usr/local/bin/codex", userHome + "/.local/bin/codex"])
-        else { throw LinkError(text: "Codex est introuvable sur ce Mac.") }
+        else { throw LinkError(text: "Codex was not found on this Mac.") }
         process.executableURL = URL(fileURLWithPath: bin)
         process.arguments = ["app-server"]
         process.standardInput = input
@@ -62,7 +62,7 @@ private final class CodexRPC {
                 continue
             }
             let chunk = output.fileHandleForReading.availableData
-            if chunk.isEmpty { throw LinkError(text: "Codex n’a pas répondu à temps.") }
+            if chunk.isEmpty { throw LinkError(text: "Codex did not answer in time.") }
             buffer.append(chunk)
         }
     }
@@ -73,7 +73,7 @@ private final class CodexRPC {
         while true {
             let d = try next()
             guard (d["id"] as? Int) == id, d["method"] == nil else { continue }
-            if let e = d["error"] as? [String: Any] { throw LinkError(text: e["message"] as? String ?? "Erreur Codex") }
+            if let e = d["error"] as? [String: Any] { throw LinkError(text: e["message"] as? String ?? "Codex error") }
             return d["result"] as? [String: Any] ?? [:]
         }
     }
@@ -89,37 +89,37 @@ private func readGPT(signIn: Bool) throws -> LinkState {
     let rpc = try CodexRPC(timeout: signIn ? 300 : 40)
     var account = try rpc.call("account/read")["account"] as? [String: Any]
     if account == nil {
-        guard signIn else { throw LinkError(text: "Session expirée. Cliquez sur « Se connecter ».") }
+        guard signIn else { throw LinkError(text: "Session expired. Click “Sign in”.") }
         let login = try rpc.call("account/login/start", ["type": "chatgpt"])
         guard let s = login["authUrl"] as? String, let url = URL(string: s), url.scheme == "https",
               let host = url.host, host == "openai.com" || host.hasSuffix(".openai.com")
-        else { throw LinkError(text: "Codex n’a pas fourni de page de connexion OpenAI.") }
+        else { throw LinkError(text: "Codex did not provide an OpenAI sign-in page.") }
         DispatchQueue.main.async { NSWorkspace.shared.open(url) }
         let done = try rpc.wait(for: "account/login/completed")
-        guard done["success"] as? Bool == true else { throw LinkError(text: done["error"] as? String ?? "Connexion annulée.") }
+        guard done["success"] as? Bool == true else { throw LinkError(text: done["error"] as? String ?? "Sign-in cancelled.") }
         account = try rpc.call("account/read")["account"] as? [String: Any]
     }
     var state = LinkState(linked: true, ok: true, asOf: Date())
-    state.message = [account?["email"] as? String, (account?["planType"] as? String).map { "offre \($0)" }]
+    state.message = [account?["email"] as? String, (account?["planType"] as? String).map { "\($0) plan" }]
         .compactMap { $0 }.joined(separator: " · ")
-    if state.message.isEmpty { state.message = "Compte lié" }
+    if state.message.isEmpty { state.message = "Account linked" }
 
     let limits = try rpc.call("account/rateLimits/read")
     let snapshot = limits["rateLimits"] as? [String: Any] ?? [:]
     for key in ["primary", "secondary"] {
         guard let w = snapshot[key] as? [String: Any], let used = (w["usedPercent"] as? NSNumber)?.doubleValue else { continue }
         let minutes = (w["windowDurationMins"] as? NSNumber)?.intValue ?? 0
-        let label = minutes >= 40000 ? "Mois" : minutes >= 10000 ? "Semaine" : minutes >= 1440 ? "\(minutes / 1440) jours" : minutes > 0 ? "\(minutes / 60) heures" : key
+        let label = minutes >= 40000 ? "Month" : minutes >= 10000 ? "Week" : minutes >= 1440 ? "\(minutes / 1440) days" : minutes > 0 ? "\(minutes / 60) hours" : key
         state.quotas.append(Quota(id: "gpt-" + key, label: label, percent: used,
                                   resets: Date(timeIntervalSince1970: (w["resetsAt"] as? NSNumber)?.doubleValue ?? 0)))
     }
-    if let plan = account?["planType"] as? String { state.notes.append("Abonnement ChatGPT : \(plan.capitalized)") }
+    if let plan = account?["planType"] as? String { state.notes.append("ChatGPT plan: \(plan.capitalized)") }
     return state
 }
 
 private func readGemini() throws -> LinkState {
     guard let bin = firstExecutable([userHome + "/.gemini/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy"])
-    else { throw LinkError(text: "L’outil « agy » d’Antigravity est introuvable.") }
+    else { throw LinkError(text: "Antigravity’s “agy” tool was not found.") }
     let process = Process()
     let pipe = Pipe()
     process.executableURL = URL(fileURLWithPath: bin)
@@ -138,25 +138,25 @@ private func readGemini() throws -> LinkState {
     guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
           let command = root["command"] as? [String: Any], let body = command["data"] as? [String: Any],
           let groups = body["groups"] as? [[String: Any]], !groups.isEmpty
-    else { throw LinkError(text: "Pas de réponse. Cliquez sur « Se connecter ».") }
+    else { throw LinkError(text: "No answer. Click “Sign in”.") }
 
-    var state = LinkState(linked: true, message: "Compte Antigravity lié", ok: true, asOf: Date())
+    var state = LinkState(linked: true, message: "Antigravity account linked", ok: true, asOf: Date())
     let iso = ISO8601DateFormatter()
     for group in groups {
         let gemini = (group["name"] as? String ?? "").hasPrefix("Gemini")
         for b in group["buckets"] as? [[String: Any]] ?? [] {
             guard let left = (b["remaining_fraction"] as? NSNumber)?.doubleValue else { continue }
-            let window = (b["window"] as? String) == "weekly" ? "Semaine" : "5 heures"
+            let window = (b["window"] as? String) == "weekly" ? "Week" : "5 hours"
             state.quotas.append(Quota(id: b["id"] as? String ?? UUID().uuidString,
                                       label: gemini ? window : "\(window) (Claude/GPT)",
                                       percent: (1 - left) * 100,
                                       resets: iso.date(from: b["reset_time"] as? String ?? "") ?? Date(timeIntervalSince1970: 0)))
         }
     }
-    // La fenêtre de 5 h d'abord : c'est elle qu'affiche la jauge de la barre.
+    // Gemini windows first, third-party models last.
     state.quotas.sort { ($0.label.contains("(") ? 1 : 0, $0.label) < ($1.label.contains("(") ? 1 : 0, $1.label) }
     if state.quotas.contains(where: { $0.label.contains("(") }) {
-        state.notes.append("(Claude/GPT) : ces modèles servis par Antigravity.")
+        state.notes.append("(Claude/GPT): those models as served by Antigravity.")
     }
     return state
 }
@@ -170,7 +170,7 @@ final class Accounts: ObservableObject {
     init() {
         for id in Self.ids {
             let linked = UserDefaults.standard.bool(forKey: "link." + id)
-            states[id] = LinkState(linked: linked, message: linked ? "Lecture du compte…" : "Non lié")
+            states[id] = LinkState(linked: linked, message: linked ? "Reading the account…" : "Not linked")
         }
     }
 
@@ -180,7 +180,7 @@ final class Accounts: ObservableObject {
         fetch(id, signIn: true)
     }
 
-    /// Arrête la lecture par Vigie sans déconnecter Codex ni Antigravity.
+    /// Stops Vigie from reading, without signing you out of Codex or Antigravity.
     func unlink(_ id: String) {
         UserDefaults.standard.set(false, forKey: "link." + id)
         states[id] = LinkState()
@@ -193,7 +193,7 @@ final class Accounts: ObservableObject {
         }
     }
 
-    /// Google ne permet la connexion que depuis l'outil lui-même : on l'ouvre dans le Terminal.
+    /// Google sign-in only happens inside the tool itself, so open it in Terminal.
     func openGeminiSignIn() {
         let script = FileManager.default.temporaryDirectory.appendingPathComponent("vigie-connexion-gemini.command")
         try? "#!/bin/sh\nexec \"$HOME/.gemini/bin/agy\"\n".write(to: script, atomically: true, encoding: .utf8)
@@ -203,7 +203,7 @@ final class Accounts: ObservableObject {
 
     private func fetch(_ id: String, signIn: Bool) {
         states[id]?.busy = true
-        states[id]?.message = signIn && id == "gpt" ? "Connexion… terminez dans le navigateur si une page s’ouvre." : "Lecture du compte…"
+        states[id]?.message = signIn && id == "gpt" ? "Signing in… finish in your browser if a page opens." : "Reading the account…"
         lastRead[id] = Date()
         queue[id]?.async {
             var result: LinkState
@@ -218,13 +218,13 @@ final class Accounts: ObservableObject {
         }
     }
 
-    /// Ajoute les quotas en direct au relevé local.
+    /// Adds live quotas to the local snapshot.
     func apply(to providers: inout [Provider]) {
         for i in providers.indices {
             guard let s = states[providers[i].id], s.linked, s.ok, !s.quotas.isEmpty else { continue }
             providers[i].quotas = s.quotas
             providers[i].quotaAsOf = s.asOf
-            providers[i].notes.removeAll { $0.contains("quotas non lisibles") }
+            providers[i].notes.removeAll { $0.contains("quotas cannot be read") }
             providers[i].notes = s.notes + providers[i].notes
         }
     }

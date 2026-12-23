@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ServiceManagement
 
-// `--dump` : affiche un relevé JSON puis quitte (diagnostic).
+// `--dump`: print a JSON snapshot and quit (diagnostics).
 if CommandLine.arguments.contains("--dump") {
     let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted]; e.dateEncodingStrategy = .iso8601
     print(String(data: try! e.encode(Collector().read()), encoding: .utf8)!)
@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private let queue = DispatchQueue(label: "vigie.collect", qos: .utility)
     private var panel: Panel!
     private var item: NSStatusItem!
-    private var anchor = CGPoint.zero      // centre du bord haut
+    private var anchor = CGPoint.zero      // centre of the top edge
     private var placing = false
     private var previous: [String: Status] = [:]
 
@@ -55,11 +55,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             guard let self else { return }
             self.restoreAnchor(); self.fit(self.panel.frame.size)
         }
-        // `--demo` : données fictives, aucune lecture de vos fichiers.
+        // `--demo`: fictional data, none of your files are read.
         let demo = CommandLine.arguments.contains("--demo")
         if demo { store.providers = Demo.providers() } else { refresh() }
 
-        // `--snapshot fichier.png` : image de la barre (diagnostic, même écran verrouillé).
+        // `--snapshot file.png`: picture of the bar (diagnostics, works with a locked screen).
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             let path = CommandLine.arguments[i + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + (demo ? 2 : 30)) { [weak self] in
@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         store.providers = merged
     }
 
-    // Bouton « Rafraîchir » : relit tout de suite les journaux et les comptes liés.
+    // Refresh button: re-read logs and linked accounts right away.
     private func refreshNow() {
         store.refreshing = true
         accounts.refreshIfStale(maxAge: 0)
@@ -86,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         queue.async { [weak self] in
             guard let self else { return }
             let data = autoreleasepool { self.collector.read() }
-            // Au moins une demi-seconde, pour que le clic se voie.
+            // At least half a second, so the click is visible.
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, 0.5 - Date().timeIntervalSince(started))) {
                 self.publish(data)
                 self.store.refreshing = false
@@ -106,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
-    // Son discret quand une tâche se termine ou demande une réponse.
+    // Soft sound when a task finishes or needs an answer.
     private func announce(_ data: [Provider]) {
         var now: [String: Status] = [:]
         var sound: String?
@@ -154,17 +154,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         for p in store.providers {
-            menu.addItem(withTitle: "\(p.name) : \(p.status.label)\(p.appOpen ? "" : " (application fermée)")", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: "\(p.name): \(p.status.label)\(p.appOpen ? "" : " (app closed)")", action: nil, keyEquivalent: "")
         }
         menu.addItem(.separator())
-        add(menu, store.collapsed ? "Rouvrir la barre" : "Réduire la barre", #selector(toggleCollapse))
-        add(menu, panel.isVisible ? "Masquer complètement" : "Afficher la barre", #selector(toggleVisible))
-        add(menu, "Rafraîchir", #selector(refreshFromMenu))
-        add(menu, "Replacer en haut au centre", #selector(recenter))
-        add(menu, "Son à la fin d’une tâche", #selector(toggleSound)).state = UserDefaults.standard.bool(forKey: "sound") ? .on : .off
-        add(menu, "Lancer à l’ouverture de session", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
+        add(menu, store.collapsed ? "Reopen the bar" : "Collapse the bar", #selector(toggleCollapse))
+        add(menu, panel.isVisible ? "Hide completely" : "Show the bar", #selector(toggleVisible))
+        add(menu, "Refresh", #selector(refreshFromMenu))
+        add(menu, "Move back to top centre", #selector(recenter))
+        add(menu, "Sound when a task ends", #selector(toggleSound)).state = UserDefaults.standard.bool(forKey: "sound") ? .on : .off
+        add(menu, "Launch at login", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(.separator())
-        add(menu, "Quitter Vigie IA", #selector(quit))
+        add(menu, "Quit Vigie IA", #selector(quit))
     }
     @discardableResult private func add(_ menu: NSMenu, _ title: String, _ action: Selector) -> NSMenuItem {
         let i = menu.addItem(withTitle: title, action: action, keyEquivalent: ""); i.target = self; return i
@@ -185,14 +185,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     @objc private func quit() { NSApp.terminate(nil) }
 
-    // Relancer l'app depuis le Finder rouvre la barre.
+    // Relaunching from Finder reopens the bar.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         store.collapsed = false; panel.orderFrontRegardless(); return true
     }
 }
 
 let app = NSApplication.shared
-// `--dock` : icône visible, pour les outils de test d'interface.
+// `--dock`: show a Dock icon, for UI testing tools.
 app.setActivationPolicy(CommandLine.arguments.contains("--dock") ? .regular : .accessory)
 let delegate = AppDelegate()
 app.delegate = delegate

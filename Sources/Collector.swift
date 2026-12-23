@@ -1,19 +1,19 @@
-// Lecture locale, en lecture seule, des traces laissées par Claude, Codex, ChatGPT et Antigravity.
-// Aucune requête réseau, aucun identifiant lu.
+// Local, read-only reading of what Claude, Codex, ChatGPT and Antigravity leave on disk.
+// No network request, no credential read.
 import AppKit
 import SQLite3
 
 enum Status: Int, Comparable, Codable {
-    // L'ordre donne la priorité d'affichage dans la barre.
+    // Declaration order is the display priority in the bar.
     case inactive = 0, done, problem, running, waiting
     static func < (a: Status, b: Status) -> Bool { a.rawValue < b.rawValue }
     var label: String {
         switch self {
-        case .inactive: return "Inactif"
-        case .done: return "Terminé"
-        case .running: return "En cours"
-        case .problem: return "Erreur"
-        case .waiting: return "Vous attend"
+        case .inactive: return "Idle"
+        case .done: return "Done"
+        case .running: return "Running"
+        case .problem: return "Error"
+        case .waiting: return "Waiting for you"
         }
     }
 }
@@ -34,8 +34,8 @@ struct Quota: Identifiable, Codable {
 }
 
 struct Usage: Codable {
-    var fresh = 0      // entrée hors cache + écriture de cache + sortie
-    var cached = 0     // lecture de cache
+    var fresh = 0      // uncached input + cache write + output
+    var cached = 0     // cache read
     static func + (a: Usage, b: Usage) -> Usage { Usage(fresh: a.fresh + b.fresh, cached: a.cached + b.cached) }
 }
 
@@ -46,8 +46,8 @@ struct Provider: Identifiable, Codable {
     var tasks: [Task_] = []
     var today = Usage()
     var week = Usage()
-    var daily: [Int] = []              // 7 jours, le plus ancien d'abord
-    var models: [String: Int] = [:]    // jetons hors cache sur 7 jours
+    var daily: [Int] = []              // 7 days, oldest first
+    var models: [String: Int] = [:]    // uncached tokens over 7 days
     var quotas: [Quota] = []
     var quotaAsOf: Date?
     var notes: [String] = []
@@ -80,7 +80,7 @@ private func isoDate(_ s: String?) -> Date? {
 }
 private func readable(_ title: String?, _ folder: String) -> String {
     guard let title, !title.hasPrefix("Local session") else {
-        return folder.isEmpty || folder.hasPrefix("scratch-") ? "Session sans titre" : "Session dans \(folder)"
+        return folder.isEmpty || folder.hasPrefix("scratch-") ? "Untitled session" : "Session in \(folder)"
     }
     return title
 }
@@ -90,8 +90,8 @@ private func appRunning(_ names: [String]) -> Bool {
 
 private func sql(_ path: String, _ query: String) -> [[String: String]] {
     var db: OpaquePointer?
-    // Base en mode WAL refermée proprement (plus de fichier -wal) : la lecture seule simple échoue,
-    // on la lit alors comme un fichier figé.
+    // A cleanly closed WAL database (no -wal file) fails a plain read-only open,
+    // so read it as an immutable file.
     let closed = !FileManager.default.fileExists(atPath: path + "-wal")
     let uri = URL(fileURLWithPath: path).absoluteString + (closed ? "?immutable=1" : "")
     guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
@@ -111,7 +111,7 @@ private func sql(_ path: String, _ query: String) -> [[String: String]] {
     return rows
 }
 
-/// Lit uniquement les lignes complètes ajoutées depuis le dernier passage.
+/// Reads only the complete lines appended since the last pass.
 private final class Tail {
     private var offsets: [String: UInt64] = [:]
     func newLines(_ path: String, _ body: (Data) -> Void) {
@@ -170,14 +170,14 @@ private func aggregate(_ entries: [(Date, String, Usage)], into p: inout Provide
     p.daily = daily
 }
 
-// MARK: - Claude (Claude Code en terminal et dans l'app Claude)
+// MARK: - Claude (Claude Code in the terminal and in the Claude app)
 
 final class ClaudeSource {
     private let tail = Tail()
     private var usage: [String: (Date, String, Usage)] = [:]
     private var lastLimit: (Date, String)?
     private let plan = ClaudeQuota()
-    private var lastReply: [String: (Date, Bool)] = [:]   // session → date, est une erreur
+    private var lastReply: [String: (Date, Bool)] = [:]   // session → date, is an error
 
     func read() -> Provider {
         var p = Provider(id: "claude", name: "Claude")
@@ -201,7 +201,7 @@ final class ClaudeSource {
                 }
                 guard let u = msg["usage"] as? [String: Any], let model = msg["model"] as? String, model != "<synthetic>" else { return }
                 let n = { (k: String) in (u[k] as? NSNumber)?.intValue ?? 0 }
-                // La même réponse est répétée sur plusieurs lignes : une seule entrée par message.
+                // The same reply spans several lines: keep one entry per message.
                 let key = (msg["id"] as? String ?? UUID().uuidString) + (d["requestId"] as? String ?? "")
                 usage[key] = (date, model.replacingOccurrences(of: "claude-", with: ""),
                               Usage(fresh: n("input_tokens") + n("cache_creation_input_tokens") + n("output_tokens"),
@@ -210,7 +210,7 @@ final class ClaudeSource {
         }
         aggregate(Array(usage.values), into: &p)
 
-        // Titres des sessions de l'app de bureau.
+        // Session titles from the desktop app.
         var desktop: [String: [String: Any]] = [:]
         let root = home + "/Library/Application Support/Claude/claude-code-sessions"
         if let e = FileManager.default.enumerator(atPath: root) {
@@ -240,7 +240,7 @@ final class ClaudeSource {
             if failed(id) && status != .running && status != .waiting { status = .problem }
             let meta = desktop[id]
             let folder = ((d["cwd"] as? String ?? "") as NSString).lastPathComponent
-            var detail = folder.hasPrefix("scratch-") ? "Sans dossier" : folder
+            var detail = folder.hasPrefix("scratch-") ? "No folder" : folder
             if let w = d["waitingFor"] as? String { detail = w }
             p.tasks.append(Task_(id: id, title: readable(meta?["title"] as? String ?? d["name"] as? String, folder),
                                  detail: detail, status: status, date: changed))
@@ -252,20 +252,20 @@ final class ClaudeSource {
             let cut = d["lastTurnCutShort"] as? Bool == true
             let folder = ((d["cwd"] as? String ?? "") as NSString).lastPathComponent
             p.tasks.append(Task_(id: id, title: readable(d["title"] as? String, folder),
-                                 detail: (cut ? "Arrêtée avant la fin · " : "") + (folder.hasPrefix("scratch-") ? "Sans dossier" : folder),
+                                 detail: (cut ? "Stopped early · " : "") + (folder.hasPrefix("scratch-") ? "No folder" : folder),
                                  status: failed(id) ? .problem : (!cut && now.timeIntervalSince(date) < recentWindow ? .done : .inactive), date: date))
         }
 
         if let (date, text) = lastLimit, now.timeIntervalSince(date) < 7 * 86400 {
-            p.notes.append("Dernière limite atteinte le \(Fmt.day(date)) : \(text)")
+            p.notes.append("Last limit hit on \(Fmt.day(date)): \(text)")
         }
         if let q = plan.read() {
             p.quotas = q.quotas
             p.quotaAsOf = q.date
         } else {
-            p.notes.append("Quota : ouvrez Réglages puis Utilisation dans l’app Claude pour l’actualiser.")
+            p.notes.append("Quota: open Settings, then Usage, in the Claude app to refresh it.")
         }
-        p.notes.append("Conversations claude.ai (chat) : non suivies.")
+        p.notes.append("claude.ai chat conversations are not tracked.")
         return p
     }
 }
@@ -287,7 +287,7 @@ final class CodexSource {
         let now = Date()
         let base = home + "/.codex"
 
-        // Les quotas viennent du dernier relevé, même ancien : on élargit à 45 jours.
+        // Look back 45 days for session files.
         for file in jsonlFiles(base + "/sessions", since: now.addingTimeInterval(-45 * 86400)) {
             tail.newLines(file) { line in
                 guard has(line, "\"token_count\"") || has(line, "\"task_") || has(line, "\"turn_aborted\"")
@@ -337,32 +337,32 @@ final class CodexSource {
             let age = now.timeIntervalSince(date)
             var status: Status = age < recentWindow ? .done : .inactive
             if let turn, turn.open {
-                // Tour ouvert sans fin : actif seulement si Codex écrit encore.
+                // A turn with no end is active only while Codex is still writing.
                 if turn.pendingAsk != nil && p.appOpen { status = .waiting }
                 else if now.timeIntervalSince(mtime(path)) < 180 && p.appOpen { status = .running }
-                else { status = .inactive }   // arrêtée avant la fin
+                else { status = .inactive }   // stopped early
             } else if let turn, turn.aborted { status = .inactive }
-            let title = (row["title"] ?? "").split(separator: "\n").first.map(String.init) ?? "Tâche"
+            let title = (row["title"] ?? "").split(separator: "\n").first.map(String.init) ?? "Task"
             let folder = ((row["cwd"] ?? "") as NSString).lastPathComponent
-            p.tasks.append(Task_(id: row["id"] ?? path, title: title.isEmpty ? "Tâche" : title,
+            p.tasks.append(Task_(id: row["id"] ?? path, title: title.isEmpty ? "Task" : title,
                                  detail: [folder, row["model"] ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
                                  status: status, date: date))
         }
 
-        // Un relevé ancien peut venir d’un autre abonnement : on ne garde que ceux du jour.
+        // An old reading may belong to another plan: keep only the last 24 hours.
         if let (date, r) = limits, now.timeIntervalSince(date) < 24 * 3600 {
             p.quotaAsOf = date
-            for (key, fallback) in [("primary", "5 h"), ("secondary", "7 j")] {
+            for (key, fallback) in [("primary", "5 h"), ("secondary", "7 d")] {
                 guard let w = r[key] as? [String: Any], let pct = (w["used_percent"] as? NSNumber)?.doubleValue else { continue }
                 let minutes = (w["window_minutes"] as? NSNumber)?.intValue ?? 0
-                let label = minutes == 0 ? fallback : minutes >= 1440 ? "\(minutes / 1440) j" : "\(minutes / 60) h"
+                let label = minutes == 0 ? fallback : minutes >= 1440 ? "\(minutes / 1440) d" : "\(minutes / 60) h"
                 p.quotas.append(Quota(id: key, label: label, percent: pct,
                                       resets: Date(timeIntervalSince1970: (w["resets_at"] as? NSNumber)?.doubleValue ?? 0)))
             }
         }
         for a in sql(base + "/sqlite/codex-dev.db", "select name, next_run_at from automations where status = 'ACTIVE'") {
             let next = a["next_run_at"].flatMap(Double.init).map { Fmt.day(Date(timeIntervalSince1970: $0 / 1000)) }
-            p.notes.append("Automatisation « \(a["name"] ?? "") »" + (next.map { ", prochaine le \($0)" } ?? ""))
+            p.notes.append("Automation “\(a["name"] ?? "")”" + (next.map { ", next run \($0)" } ?? ""))
         }
         return p
     }
@@ -374,7 +374,7 @@ final class ChatGPTSource {
     func read() -> Provider {
         var p = Provider(id: "chatgpt", name: "ChatGPT")
         p.appOpen = appRunning(["ChatGPT"])
-        p.notes.append("Conversations du chat ChatGPT : non suivies.")
+        p.notes.append("ChatGPT chat conversations are not tracked.")
         return p
     }
 }
@@ -400,22 +400,22 @@ final class GeminiSource {
             let written = max(mtime(base + "/conversations/\(id).db-wal"), mtime(base + "/conversations/\(id).db"))
             let date = isoDate(stamp) ?? written
             let flagged = (r["status"] ?? "").hasSuffix("RUNNING") || r["not_fully_idle"] == "1"
-            // Une base ouverte mais vide (WAL de 0 octet) ne compte pas comme une écriture.
+            // An open but empty database (0-byte WAL) does not count as a write.
             let walSize = (try? FileManager.default.attributesOfItem(atPath: base + "/conversations/\(id).db-wal")[.size] as? Int) ?? 0
             let writing = walSize > 0 && now.timeIntervalSince(mtime(base + "/conversations/\(id).db-wal")) < 45
             var status: Status = now.timeIntervalSince(date) < recentWindow ? .done : .inactive
             if p.appOpen && (flagged || writing) { status = .running }
             else if r["killed"] == "1" { status = .inactive }
-            let title = [r["title"], r["preview"]].compactMap { $0 }.first { !$0.isEmpty } ?? "Conversation sans titre"
+            let title = [r["title"], r["preview"]].compactMap { $0 }.first { !$0.isEmpty } ?? "Untitled conversation"
             let folder = (r["workspace_uris"] ?? "").split(separator: "\"").first { $0.hasPrefix("file://") }
                 .map { (String($0) as NSString).lastPathComponent } ?? ""
             p.tasks.append(Task_(id: id, title: title,
-                                 detail: [folder.hasPrefix("file:") ? "" : folder, "\(r["step_count"] ?? "0") étapes"]
+                                 detail: [folder.hasPrefix("file:") ? "" : folder, "\(r["step_count"] ?? "0") steps"]
                                     .filter { !$0.isEmpty }.joined(separator: " · "),
                                  status: status, date: status == .running ? written : date))
         }
-        p.notes.append("Antigravity : jetons et quotas non lisibles localement.")
-        p.notes.append("Gemini web et mobile : non suivis.")
+        p.notes.append("Antigravity tokens and quotas cannot be read locally.")
+        p.notes.append("Gemini on the web and mobile is not tracked.")
         return p
     }
 }
@@ -423,7 +423,7 @@ final class GeminiSource {
 final class Collector {
     private let claude = ClaudeSource(), codex = CodexSource(), chatgpt = ChatGPTSource(), gemini = GeminiSource()
     func read() -> [Provider] {
-        // Codex et ChatGPT forment un seul segment « GPT ».
+        // Codex and ChatGPT share a single “GPT” segment.
         var gpt = codex.read()
         let chat = chatgpt.read()
         gpt.id = "gpt"; gpt.name = "GPT"
@@ -437,26 +437,26 @@ final class Collector {
 
 enum Fmt {
     static func tokens(_ n: Int) -> String {
-        let f = { (v: Double, s: String) in String(format: v < 10 ? "%.1f %@" : "%.0f %@", v, s).replacingOccurrences(of: ".", with: ",") }
+        let f = { (v: Double, s: String) in String(format: v < 10 ? "%.1f %@" : "%.0f %@", v, s) }
         if n >= 1_000_000 { return f(Double(n) / 1e6, "M") }
         if n >= 1_000 { return f(Double(n) / 1e3, "k") }
         return "\(n)"
     }
     static func day(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.setLocalizedDateFormatFromTemplate("dMMM HH:mm")
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.setLocalizedDateFormatFromTemplate("MMMd HH:mm")
         return f.string(from: d)
     }
     static func ago(_ d: Date) -> String {
         let s = Int(Date().timeIntervalSince(d))
-        if s < 60 { return "à l’instant" }
+        if s < 60 { return "now" }
         if s < 3600 { return "\(s / 60) min" }
         if s < 86400 { return "\(s / 3600) h" }
-        return "\(s / 86400) j"
+        return "\(s / 86400) d"
     }
     static func until(_ d: Date) -> String {
         let s = Int(d.timeIntervalSinceNow)
         if s < 3600 { return "\(max(1, s / 60)) min" }
         if s < 86400 { return "\(s / 3600) h \(s % 3600 / 60) min" }
-        return "\(s / 86400) j \(s % 86400 / 3600) h"
+        return "\(s / 86400) d \(s % 86400 / 3600) h"
     }
 }

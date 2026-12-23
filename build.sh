@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compile et installe « Vigie IA » dans ~/Applications, puis la lance.
+# Builds “Vigie IA”, installs it in ~/Applications and launches it.
 set -e
 cd "$(dirname "$0")"
 APP="$HOME/Applications/Vigie IA.app"
@@ -20,8 +20,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-# Les sources voyagent avec l'application pour pouvoir la modifier plus tard.
+# Sources ship inside the app so it can be changed later.
 cp -R Sources build.sh "$APP/Contents/Resources/"
 codesign --force --sign - "$APP" >/dev/null 2>&1
 open "$APP"
-echo "Installée et lancée : $APP"
+echo "Installed and launched: $APP"

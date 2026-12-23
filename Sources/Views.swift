@@ -10,7 +10,7 @@ extension Status {
         case .waiting: return Color(nsColor: .systemOrange)
         }
     }
-    // Chaque état a aussi sa forme : la couleur n'est jamais le seul repère.
+    // Each state also has its own shape: colour is never the only cue.
     var symbol: String {
         switch self {
         case .inactive: return "moon.circle.fill"
@@ -61,18 +61,18 @@ private func summary(_ p: Provider) -> String {
     for s in [Status.waiting, .running, .problem] where p.count(s) > 0 {
         return p.count(s) > 1 ? "\(p.count(s)) \(s.label.lowercased())" : s.label
     }
-    if p.status == .done { return "Terminé" }
-    return p.appOpen ? "Au repos" : "Fermé"
+    if p.status == .done { return "Done" }
+    return p.appOpen ? "Resting" : "Closed"
 }
 
 private func expired(_ q: Quota) -> Bool { q.resets.timeIntervalSince1970 > 0 && q.resets < Date() }
 private func remaining(_ q: Quota) -> Int { max(0, 100 - Int(q.percent.rounded())) }
-/// La fenêtre la plus entamée, hors modèles tiers d'Antigravity.
+/// The most consumed window, ignoring Antigravity's third-party models.
 private func tightest(_ p: Provider) -> Quota? {
     p.quotas.filter { !expired($0) && !$0.label.contains("(") }.max { $0.percent < $1.percent }
 }
 private func metric(_ p: Provider) -> String? {
-    tightest(p).map { "\($0.label) : \(remaining($0)) % restant" }
+    tightest(p).map { "\($0.label): \(remaining($0))% left" }
 }
 
 private func quotaColor(_ percent: Double) -> Color {
@@ -100,8 +100,8 @@ private struct Grip: View {
         .foregroundStyle(.secondary)
         .frame(width: 16, height: height)
         .overlay(DragArea())
-        .help("Faire glisser pour déplacer")
-        .accessibilityLabel("Poignée de déplacement")
+        .help("Drag to move")
+        .accessibilityLabel("Drag handle")
     }
 }
 
@@ -118,13 +118,13 @@ private struct AccountRow: View {
                 Spacer()
                 if s.busy { ProgressView().controlSize(.small) }
                 if !s.linked {
-                    Button("Lier") { accounts.link(id) }
+                    Button("Link") { accounts.link(id) }
                 } else {
                     if !s.ok && !s.busy {
-                        Button("Se connecter") { if id == "gemini" { accounts.openGeminiSignIn() } else { accounts.link(id) } }
-                        if id == "gemini" { Button("Réessayer") { accounts.link(id) } }
+                        Button("Sign in") { if id == "gemini" { accounts.openGeminiSignIn() } else { accounts.link(id) } }
+                        if id == "gemini" { Button("Retry") { accounts.link(id) } }
                     }
-                    Button("Délier") { accounts.unlink(id) }
+                    Button("Unlink") { accounts.unlink(id) }
                 }
             }
             .controlSize(.small)
@@ -138,12 +138,12 @@ private struct Settings: View {
     @ObservedObject var accounts: Accounts
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Comptes liés").font(.system(size: 13, weight: .semibold))
-            AccountRow(id: "gpt", name: "GPT", via: "Quotas en direct via Codex, qui interroge OpenAI. La connexion se fait dans votre navigateur.", accounts: accounts)
+            Text("Linked accounts").font(.system(size: 13, weight: .semibold))
+            AccountRow(id: "gpt", name: "GPT", via: "Live quotas through Codex, which queries OpenAI. Sign-in happens in your browser.", accounts: accounts)
             Divider()
-            AccountRow(id: "gemini", name: "Gemini", via: "Quotas en direct via l’outil Antigravity, qui interroge Google.", accounts: accounts)
+            AccountRow(id: "gemini", name: "Gemini", via: "Live quotas through the Antigravity tool, which queries Google.", accounts: accounts)
             Divider()
-            Text("Vigie ne voit ni votre mot de passe ni vos jetons d’accès. « Délier » arrête la lecture sans vous déconnecter ailleurs.")
+            Text("Vigie never sees your password or access tokens. “Unlink” stops the reading without signing you out anywhere.")
                 .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 8).padding(.bottom, 6)
@@ -160,7 +160,7 @@ private struct Segment: View {
             HStack(spacing: 4) {
                 StatusIcon(status: p.status, size: 14)
                 Text(p.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
-                    // Jauge de quota encore valide : un trait coloré sous le nom.
+                    // Gauge for a still-valid quota: a coloured line under the name.
                     .overlay(alignment: .bottomLeading) {
                         if let q = tightest(p) {
                             GeometryReader { g in
@@ -176,7 +176,7 @@ private struct Segment: View {
         }
         .buttonStyle(.plain).onHover { hover = $0 }
         .help([p.name, summary(p), metric(p)].compactMap { $0 }.joined(separator: " · "))
-        .accessibilityLabel("\(p.name), \(summary(p)). Afficher le détail")
+        .accessibilityLabel("\(p.name), \(summary(p)). Show details")
     }
 }
 
@@ -212,9 +212,9 @@ private struct QuotaRow: View {
                 }
             }.frame(height: 6)
             VStack(alignment: .trailing, spacing: 0) {
-                Text(gone ? "à actualiser" : "\(remaining(q)) % restant").fontWeight(.semibold)
+                Text(gone ? "outdated" : "\(remaining(q))% left").fontWeight(.semibold)
                 if !gone && !unused && q.resets.timeIntervalSinceNow > 0 {
-                    Text(q.resets.timeIntervalSinceNow < 86400 ? "dans \(Fmt.until(q.resets))" : "le \(Fmt.day(q.resets))")
+                    Text(q.resets.timeIntervalSinceNow < 86400 ? "resets in \(Fmt.until(q.resets))" : "resets \(Fmt.day(q.resets))")
                         .font(.system(size: 9)).foregroundStyle(.secondary)
                 }
             }
@@ -229,11 +229,11 @@ private struct UsageBlock: View {
     let p: Provider
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Jetons consommés par les agents sur ce Mac").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text("Tokens used by agents on this Mac").font(.system(size: 10)).foregroundStyle(.secondary)
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    line("Aujourd’hui", p.today)
-                    line("7 derniers jours", p.week)
+                    line("Today", p.today)
+                    line("Last 7 days", p.week)
                 }
                 Spacer(minLength: 0)
                 let top = max(1, p.daily.max() ?? 1)
@@ -242,11 +242,11 @@ private struct UsageBlock: View {
                         RoundedRectangle(cornerRadius: 1.5)
                             .fill(i == 6 ? Color.accentColor : Color.primary.opacity(0.28))
                             .frame(width: 8, height: max(2, 28 * CGFloat(v) / CGFloat(top)))
-                            .help("\(i == 6 ? "Aujourd’hui" : "Il y a \(6 - i) j") : \(Fmt.tokens(v)) jetons hors cache")
+                            .help("\(i == 6 ? "Today" : "\(6 - i) d ago"): \(Fmt.tokens(v)) uncached tokens")
                     }
                 }
                 .frame(height: 28, alignment: .bottom)
-                .accessibilityLabel("Jetons par jour sur 7 jours")
+                .accessibilityLabel("Tokens per day over 7 days")
             }
             if !p.models.isEmpty {
                 Text(p.models.sorted { $0.value > $1.value }.prefix(4).map { "\($0.key) \(Fmt.tokens($0.value))" }.joined(separator: "  ·  "))
@@ -258,7 +258,7 @@ private struct UsageBlock: View {
         HStack(spacing: 6) {
             Text(label).frame(width: 96, alignment: .leading)
             Text(Fmt.tokens(u.fresh)).fontWeight(.semibold).frame(width: 46, alignment: .trailing)
-            Text("+ \(Fmt.tokens(u.cached)) en cache").foregroundStyle(.secondary)
+            Text("+ \(Fmt.tokens(u.cached)) cached").foregroundStyle(.secondary)
         }
         .font(.system(size: 11)).monospacedDigit()
     }
@@ -269,7 +269,7 @@ private struct Detail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if p.tasks.isEmpty {
-                Text("Aucune tâche récente.")
+                Text("No recent task.")
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 0) { ForEach(p.tasks.prefix(6)) { TaskRow(task: $0) } }
@@ -279,7 +279,7 @@ private struct Detail: View {
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(p.quotas) { QuotaRow(q: $0) }
                     if let d = p.quotaAsOf {
-                        Text("Relevé du \(Fmt.day(d))").font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text("As of \(Fmt.day(d))").font(.system(size: 10)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -343,7 +343,7 @@ struct RootView: View {
                 .padding(.horizontal, 8).frame(height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Rouvrir la barre. " + store.providers.map { "\($0.name) \(summary($0))" }.joined(separator: ", "))
+            .accessibilityLabel("Reopen the bar. " + store.providers.map { "\($0.name) \(summary($0))" }.joined(separator: ", "))
             }
         } else {
             VStack(spacing: 6) {
@@ -355,23 +355,23 @@ struct RootView: View {
                             else { store.selected = p.id; store.expanded = true }
                         }
                     }
-                    if store.providers.isEmpty { Text("Lecture des journaux…").font(.system(size: 12)).padding(.horizontal, 12).frame(height: 28) }
+                    if store.providers.isEmpty { Text("Reading logs…").font(.system(size: 12)).padding(.horizontal, 12).frame(height: 28) }
                     if store.expanded { Spacer(minLength: 4) }
                     if store.refreshing || accounts.states.values.contains(where: \.busy) {
                         ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 22, height: 26)
-                            .help("Rafraîchissement en cours").accessibilityLabel("Rafraîchissement en cours")
+                            .help("Refreshing").accessibilityLabel("Refreshing")
                     } else {
-                        BarButton(symbol: "arrow.clockwise", label: "Rafraîchir") { store.refresh() }
+                        BarButton(symbol: "arrow.clockwise", label: "Refresh") { store.refresh() }
                     }
-                    BarButton(symbol: "gearshape", label: "Configurer les comptes") {
+                    BarButton(symbol: "gearshape", label: "Configure accounts") {
                         if store.expanded && store.selected == "config" { store.expanded = false }
                         else { store.selected = "config"; store.expanded = true; accounts.refreshIfStale(maxAge: 30) }
                     }
-                    BarButton(symbol: store.expanded ? "chevron.up" : "chevron.down", label: store.expanded ? "Masquer le détail" : "Afficher le détail") {
+                    BarButton(symbol: store.expanded ? "chevron.up" : "chevron.down", label: store.expanded ? "Hide details" : "Show details") {
                         if !store.expanded && store.selected == "config" { store.selected = "claude" }
                         store.expanded.toggle()
                     }
-                    BarButton(symbol: "minus", label: "Réduire la barre") { store.collapsed = true }
+                    BarButton(symbol: "minus", label: "Collapse the bar") { store.collapsed = true }
                 }
                 if store.expanded && store.selected == "config" {
                     Divider()

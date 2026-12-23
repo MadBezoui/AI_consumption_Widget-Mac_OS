@@ -1,43 +1,41 @@
 # Vigie IA
 
-Une petite barre toujours visible sur macOS qui montre où en sont vos IA (Claude, GPT/Codex, Gemini/Antigravity) et ce qu'il reste de vos quotas.
+A tiny always-on-top bar for macOS that shows what your AI agents are doing (Claude Code, GPT/Codex, Gemini/Antigravity) and how much of your quota is left.
 
-*A tiny always-on-top macOS bar showing what your AI agents are doing (Claude Code, Codex, Antigravity) and how much quota you have left. The interface is in French.*
+![The bar](docs/img/bar.png)
 
-![La barre](docs/img/barre.png)
+> Every screenshot on this page uses **fictional demo data** (`--demo`).
 
-> Toutes les captures de cette page utilisent des **données de démonstration fictives** (`--demo`).
+## Features
 
-## Ce que ça fait
+- One status per AI, each with its own colour and icon shape
+- Recent sessions and tasks
+- Quotas as **percentage left**, with their reset time
+- Tokens used by agents on your Mac, today and over 7 days
+- A bar you can drag, collapse and reopen, with a refresh button
+- A menu bar item (sound when a task ends and launch at login, both off by default)
 
-- Un état par IA avec une couleur et une forme d'icône distinctes
-- La liste des sessions et tâches récentes
-- Les quotas en **pourcentage restant**, avec l'heure de remise à zéro
-- Les jetons consommés par les agents sur le Mac, aujourd'hui et sur 7 jours
-- Une barre qu'on déplace, qu'on réduit et qu'on rouvre, et un bouton pour rafraîchir
-- Un menu dans la barre des menus (son de fin de tâche et lancement à l'ouverture de session, désactivés par défaut)
-
-| Couleur | État |
+| Colour | Status |
 |---|---|
-| Bleu | en cours |
-| Orange | vous attend |
-| Vert | terminé depuis moins de 30 minutes |
-| Rouge | erreur (détectée pour Claude uniquement) |
-| Gris | inactif |
+| Blue | running |
+| Orange | waiting for you |
+| Green | finished less than 30 minutes ago |
+| Red | error (detected for Claude only) |
+| Grey | idle |
 
 | Claude | GPT |
 |---|---|
-| ![Détail Claude](docs/img/claude.png) | ![Détail GPT](docs/img/gpt.png) |
-| **Gemini** | **Comptes liés** |
-| ![Détail Gemini](docs/img/gemini.png) | ![Configuration](docs/img/comptes.png) |
+| ![Claude details](docs/img/claude.png) | ![GPT details](docs/img/gpt.png) |
+| **Gemini** | **Linked accounts** |
+| ![Gemini details](docs/img/gemini.png) | ![Account settings](docs/img/accounts.png) |
 
-Une fois réduite, la barre ne garde que les états.
+Once collapsed, the bar keeps only the status icons.
 
-![Barre réduite](docs/img/reduite.png)
+![Collapsed bar](docs/img/collapsed.png)
 
-## Installation
+## Install
 
-Il faut macOS 14 ou plus récent et les outils de développement d'Apple (`xcode-select --install`).
+You need macOS 14 or later and Apple's command line developer tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/MadBezoui/AI_consumption_Widget-Mac_OS.git
@@ -45,41 +43,41 @@ cd AI_consumption_Widget-Mac_OS
 sh build.sh
 ```
 
-Le script compile l'application, l'installe dans `~/Applications/Vigie IA.app` et la lance. Il n'y a aucune dépendance à télécharger pour la compilation.
+The script compiles the app, installs it in `~/Applications/Vigie IA.app` and launches it. Building needs no third-party dependency.
 
-Pour afficher le quota Claude, il faut aussi l'outil `zstd` (`brew install zstd`).
+To see your Claude quota you also need `zstd` (`brew install zstd`).
 
-Pour essayer l'interface sans lire vos fichiers :
+To try the interface without reading any of your files:
 
 ```bash
 ./build/VigieIA --demo
 ```
 
-## D'où viennent les chiffres
+## Where the numbers come from
 
-| IA | Source | Ce qui n'est pas suivi |
+| AI | Source | Not tracked |
 |---|---|---|
-| Claude | journaux de Claude Code dans `~/.claude`, sessions de l'application Claude, et la copie en cache de sa page d'utilisation pour le quota | conversations du chat claude.ai |
-| GPT | journaux de Codex dans `~/.codex`. Quotas via `codex app-server` si vous liez le compte | conversations du chat ChatGPT |
-| Gemini | base locale d'Antigravity dans `~/.gemini`. Quotas via `agy usage` si vous liez le compte | Gemini sur le web et sur mobile |
+| Claude | Claude Code logs in `~/.claude`, Claude desktop app sessions, and the app's cached copy of its usage page for the quota | claude.ai chat conversations |
+| GPT | Codex logs in `~/.codex`. Quotas through `codex app-server` if you link the account | ChatGPT chat conversations |
+| Gemini | Antigravity's local database in `~/.gemini`. Quotas through `agy usage` if you link the account | Gemini on the web and mobile |
 
-Le quota affiché est un relevé. Son heure est indiquée sous les jauges.
+A quota is a reading taken at a given moment. Its time is shown under the gauges.
 
-## Vie privée
+## Privacy
 
-- L'application n'envoie rien elle-même et ne contient aucune télémétrie.
-- Elle lit en lecture seule des titres de sessions, des noms de dossiers, des compteurs et des pourcentages. Les journaux sont parcourus pour compter les jetons.
-- Elle ne lit ni mot de passe, ni cookie, ni jeton d'accès.
-- La liaison des comptes est facultative. Elle passe par les outils officiels (`codex`, `agy`), qui interrogent alors OpenAI ou Google environ toutes les cinq minutes.
+- The app itself sends nothing over the network and has no telemetry.
+- It reads, without modifying them, session titles, folder names, counters and percentages. Logs are scanned to count tokens.
+- It reads no password, cookie or access token.
+- Linking accounts is optional. It goes through the official tools (`codex`, `agy`), which then query OpenAI or Google about every five minutes.
 
-## Limites
+## Limitations
 
-- Les formats lus sur le disque ne sont pas documentés. Une mise à jour de Claude, Codex ou Antigravity peut casser une partie de l'affichage. Le quota Claude est le plus fragile.
-- Testé sur un seul Mac. Les états « vous attend », et « en cours » pour Codex et Antigravity, n'ont pas été vérifiés en conditions réelles.
-- L'état des conversations dans le navigateur n'est pas accessible.
+- The on-disk formats are undocumented. An update of Claude, Codex or Antigravity may break part of the display. The Claude quota is the most fragile part.
+- Tested on a single Mac. The "waiting for you" status, and "running" for Codex and Antigravity, have not been verified in real conditions.
+- Conversations held in a web browser cannot be followed.
 
-Ce projet n'est affilié ni à Anthropic, ni à OpenAI, ni à Google.
+This project is not affiliated with Anthropic, OpenAI or Google.
 
-## Auteur et licence
+## Author and license
 
-Madani Bezoui. Licence [MIT](LICENSE).
+Madani Bezoui. [MIT](LICENSE) license.
